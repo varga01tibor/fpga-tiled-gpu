@@ -4,7 +4,7 @@
 # make run TB=cube                      a video: scripts/make_cube.py writes the triangles of every
 #                                       frame first, and the frames become a 60 and a 30 fps MP4
 # make run TB=compare                   gpu and tile_gpu side by side in a video, with their trips to memory (about
-#                                       a minute). It's older than the report and counts them a bit differently.
+#                                       a minute). It's older than the sorter, so tile_gpu2 isn't in it.
 # make run TB=board                     everything that goes on the FPGA: board/cube.cpp writes down what the
 #                                       CPU sends for 3 pictures, and a monitor checks the HDMI signal.
 #                                       GPU=gpu or GPU=tile_gpu does it with another version than tile_gpu2.

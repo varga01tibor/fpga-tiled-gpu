@@ -169,4 +169,4 @@ report/                the lab report and its images
   make/                  the stored results, and the scripts for the simulations and figures
 ```
 
-`tb/tb_compare.sv` is older than the sorter. It counts memory accesses in another way, so its numbers aren't the report's. The processor settings and pin numbers in `board/` and `test_1080p/` come from AMD's [PYNQ project](https://github.com/Xilinx/PYNQ), under the BSD 3-Clause licence.
+`tb/tb_compare.sv` is older than the sorter. It only compares the first two versions, with two cubes, so its numbers aren't the report's. The processor settings and pin numbers in `board/` and `test_1080p/` come from AMD's [PYNQ project](https://github.com/Xilinx/PYNQ), under the BSD 3-Clause licence.
