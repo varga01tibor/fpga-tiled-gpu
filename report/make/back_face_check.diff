@@ -5,7 +5,7 @@
      logic signed [9:0]  x0, y0, x1, y1, x2, y2;
      logic signed [31:0] z0, z_right, z_down;   // sent with the triangle
 +    logic signed [20:0] area;
-     logic signed [31:0] z, z_row;              // you work these out
+     logic signed [31:0] z, z_row;              // the depth at the current pixel, and at the start of its row
      logic        [11:0] colour;
      logic is_inside, move_on;
 @@ -66,7 +67,7 @@

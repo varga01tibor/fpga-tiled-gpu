@@ -2,7 +2,7 @@ module tile_gpu2 #(
   parameter WIDTH  = 320,    // screen size in pixels, up to 512 each
   parameter HEIGHT = 240,     // (10-bit signed coordinates stop at 511)
   parameter TILE_SIZE = 16,     // TILE sizes, 16 x 16 for now
-  parameter COLOR_SIZE = 12,     // Color data size, 11 for now
+  parameter COLOR_SIZE = 12,     // Color data size, 12 for now
   parameter DEPTH_SIZE = 16,     // Size of the depth/z coordinate, 16 for now
   // these three are only passed on to sort_gpu
   parameter COUNT_LENGTH = (WIDTH/TILE_SIZE) * (HEIGHT/TILE_SIZE), // number of tiles, 300 for now
@@ -61,7 +61,7 @@ module tile_gpu2 #(
     // internal signals
     logic signed [9:0]  x0, y0, x1, y1, x2, y2;
     logic signed [31:0] z0, z_right, z_down;   // sent with the triangle
-    logic signed [31:0] z, z_row;              // you work these out
+    logic signed [31:0] z, z_row;              // the depth at the current pixel, and at the start of its row
     logic        [11:0] colour;
     logic unsigned [4:0] tile_x, tile_y; // the current tile x and y
     logic is_inside, move_on, sort_start, sort_done; // 1) if pixel is inside triangle, 2) if we go to the next pixel
