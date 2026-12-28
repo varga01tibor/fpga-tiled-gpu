@@ -8,7 +8,9 @@ A small GPU in SystemVerilog that draws spinning 3D cubes on a monitor. It runs 
 
 All three draw exactly the same pictures. In the simulation, every pixel is the same as in a separate Python version.
 
-With 70 big cubes (840 triangles), the board needs 21.2 ms for one picture with the basic version, 33.2 ms with tiles, and 14.5 ms with tiles and the sorter. The sorter version is only ahead because it leaves out triangles that face away. What it really saves is memory traffic: in the simulation of this scene, it moves less than a third as much data to and from memory as the basic version.
+**The main result: almost five times fewer memory trips.** For one picture with 70 big cubes (840 triangles), the basic version reads or writes its big memories about 437,000 times. With tiles and the sorter, it's only about 90,000 times, and 0.24 MB instead of 0.82 MB. The simulation counted every trip. In a real GPU, these trips go to DRAM, which is slow and costs a lot of energy.
+
+On my board, everything is still in block RAM, the fast memory inside the FPGA. So fewer trips don't save time yet, and tiles cost extra clocks: 21.2 ms for a picture with the basic version, 33.2 ms with tiles. With the sorter it's 14.5 ms, but only because it leaves out triangles that face away.
 
 ![Left: the board in front of the monitor, which shows a sphere and a part of a cube. Right: the board from above](report/images/setup.jpg)
 
@@ -18,9 +20,24 @@ With 70 big cubes (840 triangles), the board needs 21.2 ms for one picture with 
 
 > A personal project, December 2026.
 >
-> **Who wrote what.** I wrote the three GPU versions and the sorter; the parts around them (the connection to the Arm, HDMI, the C++ program, the tests and the DRAM test) were written with the help of an AI assistant, which also reviewed my code.
+> **Who wrote what.** I wrote the three GPU versions and the sorter; the parts around them (the connection to the Arm, HDMI, the C++ program and the tests) were written with the help of an AI assistant, which also reviewed my code.
 
 ## Results
+
+**Memory trips: the sorter version needs almost five times fewer.** In a real GPU, the picture, the depth buffer and the triangle list are in DRAM, so every read or write costs time and energy. The simulation counted all of these trips. The numbers are averages of 12 pictures, with the FPS text:
+
+| One picture with 70 big cubes | Basic | Tiles | Tiles + sorter |
+|---|---|---|---|
+| Colours written to the picture | 140,286 | 76,800 | 76,800 |
+| Depths written and read | 295,656 | 0 | 0 |
+| Triangles read from the list | 925 | 277,500 | 5,017 |
+| Entries of the tiles' own lists, written and read | 0 | 0 | 7,583 |
+| **All memory trips** | **436,867** | **354,300** | **89,400** |
+| Data moved | 0.82 MB | 5.9 MB | 0.24 MB |
+
+With tiles, the depth buffer of the whole screen is gone, and every pixel goes to the picture only once, when its tile is finished. But every tile reads the whole triangle list again, and a triangle has 168 bits, so tiles alone move the most data. With the sorter, a tile only reads the triangles it needs. That is why phone GPUs use tiles and a sorter. Real GPUs also have a cache for the stored depths, so their gap is smaller. The check for triangles that face away isn't the reason here: with it, the basic version would need exactly as many trips.
+
+**Time: tiles cost extra clocks.** On my board, all of this is still in block RAM, which answers in one clock, so fewer trips don't save time yet. How much they save with DRAM is still open, because I'm building that version now.
 
 ![Milliseconds per picture over the number of cubes, for big and for small cubes](report/images/speed.svg)
 
@@ -46,17 +63,8 @@ The milliseconds are only the drawing. A new picture can only appear when the mo
 - **Many big cubes: the sorter version is the fastest.** With 70 of them, it is 1.5 times as fast as the basic version. The reason is one check: the sorter leaves out triangles that face away from the viewer. With the same check, the basic version would need 12.9 ms (simulated), and that is less than the sorter version. So as long as everything is in fast block RAM, the tiles themselves don't save time.
 - **Tiles alone are the slowest,** because every tile goes through the whole triangle list again.
 - **Few or small cubes: the basic version is the fastest.** Clearing the tiles and sending them to the picture always takes 2.9 ms. In the simulation, the sorter version makes up for that from 13 big cubes on.
-- **What tiles with a sorter do save is memory traffic.** In a real GPU without tiles, the picture, the depth buffer and the triangle list are all in DRAM, which is slow and costs a lot of energy. In a first test on the board with the pictures and the depth buffer in DRAM, the basic version took more than three times as long as before, and the sorter version stayed just as fast. Real GPUs have a cache for the stored depths, so their gap would be smaller.
 
-| | Basic | Tiles | Tiles + sorter |
-|---|---|---|---|
-| Data to and from the big memories for one picture, 70 big cubes | 0.82 MB | 5.9 MB | 0.24 MB |
-| 40 big cubes on the board, everything in block RAM | 12.8 ms | 20.7 ms | 9.7 ms |
-| 40 big cubes on the board, pictures and depth buffer in DRAM | 44 ms | – | 9.6 ms |
-| Block RAM (of 140) | 126.5 | 79.5 | 99.5 |
-| LUTs (of 53,200) | 1,466 | 1,424 | 1,845 |
-
-The first line is counted in the simulation. The last two lines are for the whole design with block RAM, including the HDMI part and the connection to the Arm.
+**Size.** The whole design, with HDMI and the connection to the Arm, needs 126.5 (basic), 79.5 (tiles) and 99.5 (tiles and sorter) of the 140 block RAMs, and 1,466, 1,424 and 1,845 of the 53,200 LUTs.
 
 ## How it works
 
@@ -84,7 +92,7 @@ A cube is made of 12 triangles. For every picture, the board's Arm processor tur
 | 360 pictures of two spinning cubes, one full turn | Every pixel is the same as in Python, for all three versions | `make run TB=cube` compares the basic version with Python, `bash report/make/simulate.sh` all three with each other |
 | 600 pictures from 25 scenes with 1 to 85 cubes, on all three versions at once | All three draw exactly the same pictures | `bash report/make/simulate.sh` |
 | The whole system, from the processor's writes to the HDMI signal, with a simulated monitor | The simulated monitor gets the right pictures, pixel for pixel (3 pictures) | `make run TB=board GPU=gpu` (or `tile_gpu`, `tile_gpu2`) |
-| The real board: the scenes of the first table in [Results](#results), on all three versions | The measured times match the simulation to about 0.1 ms | `bash /boot/gpu/measure.sh` on the board |
+| The real board: the scenes of the table "Measured on the board" in [Results](#results), on all three versions | The measured times match the simulation to about 0.1 ms | `bash /boot/gpu/measure.sh` on the board |
 
 ## Limits and next steps
 
@@ -93,7 +101,7 @@ A cube is made of 12 triangles. For every picture, the board's Arm processor tur
 - **Limited lists.** 1,024 triangles for a picture and 128 for a tile. If a tile gets more, the extra ones are not drawn.
 - **One pixel at a time,** and plain colours only: there are no textures, and nothing is transparent.
 
-Next would be 720p with the pictures in DRAM, then several pixels at once, and then several GPUs side by side, because no tile needs anything from another tile.
+Next come the pictures in DRAM. I'm building that now, first at 320 × 240. After that: 720p, several pixels at once, and several GPUs side by side, because no tile needs anything from another tile.
 
 ## Run the simulations
 
@@ -111,7 +119,6 @@ Then you can run the tests:
 make run TB=tile_gpu2                # 10 difficult pictures, checked by Python
 make run TB=tile_gpu2 SIM=icarus     # the same in Icarus Verilog
 make run TB=board GPU=tile_gpu2      # the whole system, up to the HDMI signal
-make run TB=dram GPU=tile_gpu2_dram  # the same with the pictures in DRAM
 make run TB=cube                     # 360 pictures, and on a Mac also a video
 bash report/make/simulate.sh         # the report's simulated results
 ```
@@ -127,7 +134,7 @@ vivado -mode batch -source board/build.tcl -tclargs tile_gpu2
 mv gpu.bin board/tile_gpu2.bin
 ```
 
-`gpu` and `tile_gpu` instead of `tile_gpu2` build the other two versions. The versions with the pictures in DRAM are `gpu_dram` and `tile_gpu2_dram`, and their script is `dram/build.tcl`.
+`gpu` and `tile_gpu` instead of `tile_gpu2` build the other two versions.
 
 **2. Copy it to the board.** The board needs AMD's Linux image for it, PYNQ 3.1.1, on its microSD card ([setup guide](https://pynq.readthedocs.io/en/v3.1/getting_started/pynq_z1_setup.html)). Make a folder called `gpu` on the card's small partition, the one that a computer can open. Copy the `.bin` file, `cube.cpp`, `gpu.hpp`, `dram.hpp`, `start.sh` and `measure.sh` from [`board/`](board) into it.
 
@@ -137,7 +144,7 @@ mv gpu.bin board/tile_gpu2.bin
 bash /boot/gpu/start.sh 10 --gpu tile_gpu2
 ```
 
-This compiles the C++ program on the board, loads the FPGA and spins 10 cubes. If it asks for a password, that's the standard one of the PYNQ image, `xilinx`. Ctrl+C stops the cubes. Other scenes are any number from 1 to 85, `70 --big` for big cubes, and `sphere`. With all three versions on the card, `bash /boot/gpu/measure.sh` measures the first table in [Results](#results) again.
+This compiles the C++ program on the board, loads the FPGA and spins 10 cubes. If it asks for a password, that's the standard one of the PYNQ image, `xilinx`. Ctrl+C stops the cubes. Other scenes are any number from 1 to 85, `70 --big` for big cubes, and `sphere`. With all three versions on the card, `bash /boot/gpu/measure.sh` measures the table "Measured on the board" in [Results](#results) again.
 
 ## What is where
 
@@ -155,7 +162,6 @@ rtl/                   the GPU, and the parts around it
   gpu_system.sv          connects one of the three GPUs with the parts around it
   example_bars.sv        a small example, to check that the tools work
 board/                 for the PYNQ-Z1: top module, clocks, pins, Vivado script, C++ program
-dram/                  the test with the pictures and the depth buffer in DRAM
 test_1080p/            the test picture for 1080p and 720p
 tb/                    the testbenches
 scripts/               Python: draws the same pictures, compares them, makes images and videos

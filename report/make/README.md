@@ -15,7 +15,6 @@ bash report/make/simulate.sh
 | `crossover.txt` | the same for 11 to 16 big cubes: from which one on is the sorter version faster? |
 | `back_face_check.diff`, `with_check.txt` | the basic version with the sorter's check for triangles that face away, and how long it then takes |
 | `measured.txt` | what `board/measure.sh` printed on the board on 28 December 2026. `measured.py` turns it into the report's table |
-| `measured_dram.txt` | what the board printed in the test with the DRAM, on 26 December 2026 |
 | `numbers.py` | prints the simulated numbers that the report mentions, and how close the board is to the simulation |
 | `figures.py`, `draw.py` | Figures 2, 3, 5, 6 and 7 |
 | `tb_trace.sv` | records the signals for the timing diagrams (Figures 5 and 6) |

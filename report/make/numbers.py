@@ -19,18 +19,24 @@ def read(name):
 results, crossover, checked = read("results.txt"), read("crossover.txt"), read("with_check.txt")
 ms = lambda clocks: clocks / 52500           # the GPU's clock is 52.5 MHz
 
-def megabytes(version, scene):
-    """everything that goes to and from the big memories for one picture"""
-    r = results[scene, version]
-    total = r[COLOURS] * 12 + r[DEPTHS] * 16 + r[TRIANGLES] * 168                   # in bits
-    if version == SORTER:                    # every place in a tile's list is 16 bits, written once and read once
-        total += (r[FETCH_SETUP] - 300) / 2 * 2 * 16      # 2 clocks for each, and one last FETCH for each of the 300 tiles
-    return total / 8 / 1e6
+def trips(r, version):
+    """how often the GPU reads or writes the big memories for one picture: colours, depths, triangles, list entries"""
+    # Every entry of a tile's list is written once and read once. FETCH and SETUP need 2 clocks for each of
+    # them, and there's one last FETCH for each of the 300 tiles.
+    entries = (r[FETCH_SETUP] - 300) / 2 * 2 if version == SORTER else 0
+    return r[COLOURS], r[DEPTHS], r[TRIANGLES], entries
+
+def megabytes(r, version):
+    return sum(n * bits for n, bits in zip(trips(r, version), (12, 16, 168, 16))) / 8 / 1e6
 
 big = [results["big_70_text", v] for v in range(3)]
 print("70 big cubes, basic / tiles / tiles + sorter: " + " / ".join(f"{ms(r[CLOCKS]):.1f}" for r in big) + " ms")
-print("  data to and from the big memories:          " + " / ".join(f"{megabytes(v, 'big_70_text'):.2f}" for v in range(3)) + " MB")
+for name, counts in zip(("colours", "depths", "triangles", "list entries"), zip(*(trips(r, v) for v, r in enumerate(big)))):
+    print(f"  {name + ':':14}" + " / ".join(f"{n:,.0f}" for n in counts))
+print("  all trips:    " + " / ".join(f"{sum(trips(r, v)):,.0f}" for v, r in enumerate(big)))
+print("  data:         " + " / ".join(f"{megabytes(r, v):.2f}" for v, r in enumerate(big)) + " MB")
 fast = checked["big_70_text", BASIC]
+print(f"  basic with the sorter's check: {sum(trips(fast, BASIC)):,.0f} trips")
 print(f"  basic with the sorter's check: {ms(fast[CLOCKS]):.1f} ms, so {ms(big[BASIC][CLOCKS] - fast[CLOCKS]):.1f} ms less")
 print(f"  tiles: going through the whole list 300 times takes {ms(big[TILES][FETCH_SETUP]):.1f} ms")
 print(f"  sorter: the sorting takes {ms(big[SORTER][SORTING]):.1f} ms")

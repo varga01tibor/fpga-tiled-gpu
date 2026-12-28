@@ -6,7 +6,6 @@
 //   sudo ./cube sphere      a sphere, and a big cube behind it that goes over the edge of the screen
 //   sudo ./cube 10 --fast   ten again, but don't wait for the monitor: how fast can the GPU go?
 //   sudo ./cube 10 --gpu gpu   the same on another GPU: gpu, tile_gpu or tile_gpu2 (that's the normal one).
-//                           gpu_dram and tile_gpu2_dram are the ones with their pictures in the DRAM.
 //   sudo ./cube 1080p       only show the 1080p test picture, to see if the monitor accepts it
 //   ./cube --print 3        only print what the CPU would write for the first 3 pictures
 //
