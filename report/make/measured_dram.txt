@@ -1,0 +1,23 @@
+What cube.cpp printed on the board on 26 December 2026, with the pictures and the depth buffer in the DRAM.
+One line for every second. The report uses the two scenes with 40 big cubes.
+
+== 40 --big --gpu gpu_dram
+  19.0 pictures a second, 44.24 ms each. 89253 DRAM reads, 18.4 clocks each.
+  19.0 pictures a second, 44.57 ms each. 89862 DRAM reads, 18.4 clocks each.
+  19.0 pictures a second, 44.22 ms each. 89135 DRAM reads, 18.4 clocks each.
+== 40 --big --gpu tile_gpu2_dram
+  59.0 pictures a second. The GPU draws one in 9.62 ms (504857 clocks).
+  59.0 pictures a second. The GPU draws one in 9.56 ms (501701 clocks).
+  59.0 pictures a second. The GPU draws one in 9.56 ms (502024 clocks).
+== 10 --gpu tile_gpu2_dram
+  60.0 pictures a second. The GPU draws one in 4.77 ms (250197 clocks).
+  60.0 pictures a second. The GPU draws one in 4.83 ms (253552 clocks).
+  60.0 pictures a second. The GPU draws one in 4.88 ms (256224 clocks).
+== 70 --big --gpu gpu_dram
+  11.1 pictures a second, 74.23 ms each. 155017 DRAM reads, 17.8 clocks each.
+  11.1 pictures a second, 74.47 ms each. 155521 DRAM reads, 17.8 clocks each.
+  11.1 pictures a second, 74.24 ms each. 154840 DRAM reads, 17.8 clocks each.
+== sphere --gpu gpu_dram
+  29.5 pictures a second, 17.71 ms each. 31273 DRAM reads, 21.2 clocks each.
+  54.1 pictures a second, 9.49 ms each. 16133 DRAM reads, 21.1 clocks each.
+  59.0 pictures a second, 7.90 ms each. 13330 DRAM reads, 21.0 clocks each.

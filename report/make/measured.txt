@@ -1,0 +1,28 @@
+scene      version    pictures/s      ms   clocks
+2          gpu              60.0    4.25   223020
+2          tile_gpu         60.0    6.91   362482
+2          tile_gpu2        60.0    4.72   247747
+10         gpu              60.0    4.57   239847
+10         tile_gpu         59.0    8.31   436246
+10         tile_gpu2        60.0    4.79   251250
+40         gpu              60.0    2.41   126498
+40         tile_gpu         59.0   10.28   539858
+40         tile_gpu2        60.0    3.55   186286
+70         gpu              60.0    2.13   111986
+70         tile_gpu         58.0   14.06   738120
+70         tile_gpu2        60.0    3.41   178779
+10 --big   gpu              60.0    4.37   229228
+10 --big   tile_gpu         59.2    8.10   425112
+10 --big   tile_gpu2        60.0    4.64   243749
+20 --big   gpu              59.5    7.10   372438
+20 --big   tile_gpu         59.0   12.21   641095
+20 --big   tile_gpu2        60.0    6.32   331520
+40 --big   gpu              59.0   12.81   672408
+40 --big   tile_gpu         29.5   20.68  1086014
+40 --big   tile_gpu2        59.0    9.66   507220
+70 --big   gpu              29.5   21.22  1113823
+70 --big   tile_gpu         19.4   33.24  1744933
+70 --big   tile_gpu2        47.5   14.50   761356
+sphere     gpu              60.0    4.50   236227
+sphere     tile_gpu         59.5    7.95   417560
+sphere     tile_gpu2        60.0    4.60   241756

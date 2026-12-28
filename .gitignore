@@ -1,0 +1,40 @@
+# What the simulations and Python make
+build/
+__pycache__/
+.venv/
+*.vcd
+*.fst
+
+# What Vivado makes
+vivado/
+NA/
+.Xil/
+*.jou
+*.log
+*.str
+*.dcp
+*.rpt
+*.bit
+*.bin
+*.prm
+/timing.txt
+/size.txt
+/crossings.txt
+/clocks.txt
+/rules.txt
+
+# Settings of the editor, the Mac and Claude Code
+.DS_Store
+.slang/
+.vscode/
+.claude/
+CLAUDE.md
+
+# Only on my Mac: notes, old videos, older versions and working copies
+/*.html
+/*.md
+!/README.md
+/media/
+/old/
+/*_copy/
+/rtl/draw_gpu.sv

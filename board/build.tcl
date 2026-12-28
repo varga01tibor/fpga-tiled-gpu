@@ -1,0 +1,65 @@
+# Builds the FPGA file for the PYNQ-Z1 with Vivado 2025.2. In the project folder, type:
+#   vivado -mode batch -source board/build.tcl -tclargs tile_gpu2
+# The other two versions are called gpu and tile_gpu. The result is gpu.bin in the project folder.
+# ("make fpga" does the same for a Vivado that runs in Docker.)
+cd [file dirname [file normalize [info script]]]/..
+create_project -force gpu vivado -part xc7z020clg400-1
+
+# Which GPU? The number is VERSION in rtl/gpu_system.sv.
+set name [lindex $argv 0]
+switch $name {
+  gpu       { set version 0; set gpu_files {gpu} }
+  tile_gpu  { set version 1; set gpu_files {tile_gpu} }
+  tile_gpu2 { set version 2; set gpu_files {tile_gpu2 sort_gpu} }
+  default   { error "There is no GPU called $name. Use gpu, tile_gpu or tile_gpu2." }
+}
+
+# 1. The Arm processor, and a bridge that turns its bus into a simple memory port
+create_bd_design arm
+source board/arm_settings.tcl
+set ps7 [create_bd_cell -type ip -vlnv xilinx.com:ip:processing_system7:5.5 ps7]
+set_property -dict $ps7_z1 $ps7
+set_property -dict {CONFIG.PCW_USE_M_AXI_GP0 1 CONFIG.PCW_USE_FABRIC_INTERRUPT 0} $ps7
+apply_bd_automation -rule xilinx.com:bd_rule:processing_system7 \
+  -config {make_external "FIXED_IO, DDR" apply_board_preset 0 Master Disable Slave Disable} $ps7
+
+set bridge      [create_bd_cell -type ip -vlnv xilinx.com:ip:axi_protocol_converter:2.1 bridge]
+set memory_port [create_bd_cell -type ip -vlnv xilinx.com:ip:axi_bram_ctrl:4.1 memory_port]
+set_property -dict {CONFIG.PROTOCOL AXI4LITE CONFIG.DATA_WIDTH 32 CONFIG.SINGLE_PORT_BRAM 1} $memory_port
+
+create_bd_port -dir O -type clk clk_100
+create_bd_port -dir I -type clk -freq_hz 52500000 clk_gpu
+create_bd_port -dir I -type rst rst_gpu_n
+connect_bd_net [get_bd_pins ps7/FCLK_CLK0] [get_bd_ports clk_100]
+connect_bd_net [get_bd_ports clk_gpu]   [get_bd_pins ps7/M_AXI_GP0_ACLK] [get_bd_pins bridge/aclk] [get_bd_pins memory_port/s_axi_aclk]
+connect_bd_net [get_bd_ports rst_gpu_n] [get_bd_pins bridge/aresetn] [get_bd_pins memory_port/s_axi_aresetn]
+connect_bd_intf_net [get_bd_intf_pins ps7/M_AXI_GP0] [get_bd_intf_pins bridge/S_AXI]
+connect_bd_intf_net [get_bd_intf_pins bridge/M_AXI]  [get_bd_intf_pins memory_port/S_AXI]
+make_bd_intf_pins_external -name cpu [get_bd_intf_pins memory_port/BRAM_PORTA]
+assign_bd_address -offset 0x40000000 -range 64K [get_bd_addr_segs memory_port/S_AXI/Mem0]
+validate_bd_design
+save_bd_design
+add_files -norecurse [make_wrapper -files [get_files arm.bd] -top]
+
+# 2. The project's modules, only the ones that the board needs
+foreach file [concat {memory two_port_memory cpu_port tmds_encoder hdmi gpu_system} $gpu_files] { add_files rtl/$file.sv }
+add_files {board/clocks.sv board/serialiser.sv board/top.sv}
+add_files -fileset constrs_1 board/pins.xdc
+set_property top top [current_fileset]
+set_property generic VERSION=$version [current_fileset]
+
+# 3. Build it, and stop if something went wrong or a signal arrives too late
+launch_runs impl_1 -to_step write_bitstream -jobs 6
+wait_on_run impl_1
+if {[get_property PROGRESS [get_runs impl_1]] ne "100%"} { error "Build failed: [get_property STATUS [get_runs impl_1]]" }
+open_run impl_1
+report_timing_summary -file timing.txt
+report_utilization    -file size.txt
+report_cdc            -file crossings.txt
+set slack [get_property STATS.WNS [get_runs impl_1]]
+if {$slack < 0 || [get_property STATS.WHS [get_runs impl_1]] < 0} { error "Too slow: a signal arrives $slack ns too late. See timing.txt." }
+
+# 4. Linux on the board wants the file without its header and with the bytes of every word swapped
+file copy -force vivado/gpu.runs/impl_1/top.bit gpu.bit
+write_cfgmem -force -format BIN -interface SMAPx32 -disablebitswap -loadbit "up 0x0 gpu.bit" gpu.bin
+puts "BUILD_OK $name with $slack ns to spare"
