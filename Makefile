@@ -8,10 +8,12 @@
 # make run TB=board                     everything that goes on the FPGA: board/cube.cpp writes down what the
 #                                       CPU sends for 3 pictures, and a monitor checks the HDMI signal.
 #                                       GPU=gpu or GPU=tile_gpu does it with another version than tile_gpu2.
+# make run TB=board GPU=tile_gpu2_dram  the same with the pictures in a pretend DRAM: gpu_dram, tile_gpu_dram or
+#                                       tile_gpu2_dram. DELAY=200 RANDOM=1 makes that DRAM very slow, with pauses.
 # make fpga                             build board/tile_gpu2.bin for the PYNQ-Z1 (Vivado needs about 6 minutes). This is
 #                                       for my Mac, where Vivado runs in Docker. For any other Vivado, the command is
 #                                       at the top of board/build.tcl.
-# make fpga GPU=gpu                     the same with another GPU: gpu or tile_gpu
+# make fpga GPU=gpu                     the same with another GPU: gpu or tile_gpu, or one of the three with _dram
 # make lint                             picky hints for every module in rtl/. They don't have to be fixed, but errors stop it.
 # make clean                            delete everything in build/
 
@@ -41,9 +43,16 @@ RANDOM_START := +verilator+rand+reset+2 +verilator+seed+1
 NEVER_SET := -Wwarn-UNDRIVEN
 
 # The testbench for the whole system can try every version of the GPU. Each one has a number there.
-GPU_NUMBER :=
+# The ones that end in _dram have a testbench of their own, but the same scripts.
+PARAMETERS :=
 ifeq ($(NAME),board)
-GPU_NUMBER := $(if $(filter gpu,$(GPU)),0,$(if $(filter tile_gpu,$(GPU)),1,2))
+PARAMETERS := VERSION=$(if $(filter gpu gpu_dram,$(GPU)),0,$(if $(filter tile_gpu tile_gpu_dram,$(GPU)),1,2))
+ifneq ($(filter %_dram,$(GPU)),)
+TOP := tb_board_dram
+OUT := build/$(GPU)
+OBJ := build/obj/$(GPU)
+PARAMETERS += $(if $(DELAY),DELAY=$(DELAY)) $(if $(RANDOM),RANDOM=$(RANDOM))
+endif
 endif
 
 # Verilator's waveform writer needs the lz4 library. On a Mac, Homebrew keeps it in a folder of its own.
@@ -60,11 +69,11 @@ run: check-tb
 	@if [ -n "$(VIDEO)" ]; then .venv/bin/python $(VIDEO) $(OUT); fi
 	@if [ $(NAME) = board ]; then $(CXX) -std=c++17 -O2 -ffp-contract=off board/cube.cpp -o $(OBJ)/cube && $(OBJ)/cube --print 3 > $(OUT)/writes.txt; fi
 ifeq ($(SIM),icarus)
-	iverilog -g2012 -Wall -Wno-timescale -y rtl -Y .sv $(if $(GPU_NUMBER),-P$(TOP).VERSION=$(GPU_NUMBER)) -s $(TOP) -o $(OBJ)/sim.vvp $(PKGS) tb/$(TOP).sv
-	@cd $(OUT) && vvp -n ../obj/$(NAME)/sim.vvp -fst
+	iverilog -g2012 -Wall -Wno-timescale -y rtl -y tb -Y .sv $(addprefix -P$(TOP).,$(PARAMETERS)) -s $(TOP) -o $(OBJ)/sim.vvp $(PKGS) tb/$(TOP).sv
+	@cd $(OUT) && vvp -n "$(CURDIR)/$(OBJ)/sim.vvp" -fst
 else
-	verilator --binary --quiet -j 0 --trace-fst $(LZ4) --timescale 1ns/1ps -Wno-WIDTHEXPAND $(NEVER_SET) -y rtl $(if $(GPU_NUMBER),-GVERSION=$(GPU_NUMBER)) --top-module $(TOP) --Mdir $(OBJ) -o sim $(PKGS) tb/$(TOP).sv
-	@cd $(OUT) && ../obj/$(NAME)/sim $(RANDOM_START) +verilator+quiet
+	verilator --binary --quiet -j 0 --trace-fst $(LZ4) --timescale 1ns/1ps -Wno-WIDTHEXPAND $(NEVER_SET) -y rtl -y tb $(addprefix -G,$(PARAMETERS)) --top-module $(TOP) --Mdir $(OBJ) -o sim $(PKGS) tb/$(TOP).sv
+	@cd $(OUT) && "$(CURDIR)/$(OBJ)/sim" $(RANDOM_START) +verilator+quiet
 endif
 	@if [ -z "$(VIDEO)" ] && ls $(OUT)/frame_*.hex >/dev/null 2>&1; then .venv/bin/python scripts/to_image.py $(OUT); fi
 	@if [ -f scripts/check_$(NAME).py ]; then .venv/bin/python scripts/check_$(NAME).py $(OUT); fi
@@ -83,7 +92,6 @@ fpga:
 	@mkdir -p $(VIVADO)/work/triangle-gpu
 	@rsync -a --delete rtl board $(VIVADO)/work/triangle-gpu/
 	@docker start vivado > /dev/null 2>&1 && docker exec vivado ls -lR /work/triangle-gpu > /dev/null || true
-	@rm -f $(VIVADO)/work/triangle-gpu/gpu.bin
 	$(VIVADO)/vivado triangle-gpu/board/build.tcl $(GPU)
 	@cp $(VIVADO)/work/triangle-gpu/gpu.bin board/$(GPU).bin
 	@grep "^BUILD_OK" $(VIVADO)/work/vivado.log

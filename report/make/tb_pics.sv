@@ -8,7 +8,8 @@ module tb_pics;
   logic [167:0] tri_data, t;
   logic signed [9:0] x, y;
   logic [11:0] rgb;
-  tile_gpu2 g (.clk, .rst, .go, .tri_count, .vblank, .tri_index, .tri_data, .flush_we(we), .x, .y, .rgb_out(rgb), .draw_buffer, .done);
+  tile_gpu2 g (.clk, .rst, .go, .tri_count, .vblank, .tri_index, .tri_data, .flush_we(we), .x, .y, .rgb_out(rgb), .draw_buffer, .done,
+               .tile_done(1'b1), .queue_has_space(1'b1));
   always #5 clk = ~clk;
   logic [167:0] list [1024];
   logic [11:0] fb [2][WIDTH*HEIGHT];

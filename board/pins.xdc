@@ -19,8 +19,8 @@ set_property -dict {PACKAGE_PIN N16 IOSTANDARD LVCMOS33} [get_ports {led[2]}]
 set_property -dict {PACKAGE_PIN M14 IOSTANDARD LVCMOS33} [get_ports {led[3]}]
 set_false_path -to [get_ports led*]
 
-# The GPU's clock and the monitor's clocks don't wait for each other. The two signals that cross
-# over go through two flip-flops (see the end of rtl/gpu_system.sv), so Vivado needn't time them.
+# The GPU's clock and the monitor's clocks don't wait for each other. The signals that cross over go
+# through two flip-flops (see the end of rtl/gpu_system.sv), so Vivado needn't time them.
 set_clock_groups -asynchronous \
   -group [get_clocks -of_objects [get_pins clocks/mmcm/CLKOUT2]] \
   -group [get_clocks -of_objects [get_pins {clocks/mmcm/CLKOUT0 clocks/mmcm/CLKOUT1}]]

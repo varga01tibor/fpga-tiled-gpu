@@ -49,6 +49,17 @@ int main(int count, char** words) {
     save("sphere", sphere_and_cube, 2 * PICTURES);
     for (int n : {11, 12, 13, 14, 15, 16}) big(n);      // from which one on is the sorter version faster?
 
+    // One full round of the big cube in the sphere scene: every 6th of its 720 pictures, in six files
+    for (int part = 0; part < 6; part++) {
+        FILE* file = open("round_" + std::to_string(part));
+        for (int i = 0; i < 20; i++) {
+            std::vector<Triangle> list = sphere_and_cube((part * 20 + i) * 6);
+            add_text(list, "60 FPS  12.8 ms", 10, 8);
+            write_list(file, list);
+        }
+        std::fclose(file);
+    }
+
     // One full turn of the two cubes, 360 pictures in four files. "make run TB=cube" draws the same ones.
     for (int part = 0; part < 4; part++) {
         FILE* file = open("turn_" + std::to_string(part));

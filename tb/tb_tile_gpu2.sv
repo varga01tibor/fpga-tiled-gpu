@@ -24,6 +24,7 @@ module tb_tile_gpu2;
   logic               draw_buffer;
   logic               vblank;
   logic               done;
+  logic               tile_done = 1, queue_has_space = 1;   // the framebuffers here always have room
 
   // 3. The module being tested
   tile_gpu2 #(.WIDTH(WIDTH), .HEIGHT(HEIGHT)) dut (.*);

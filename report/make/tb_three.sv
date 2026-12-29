@@ -16,9 +16,11 @@ module tb_three;
   gpu       g0 (.clk, .rst, .go, .tri_count, .vblank, .tri_index(tri_index[0]), .tri_data(tri_data[0]), .we(we[0]),
                 .x(x[0]), .y(y[0]), .rgb(rgb[0]), .draw_buffer(draw_buffer[0]), .done(done[0]));
   tile_gpu  g1 (.clk, .rst, .go, .tri_count, .vblank, .tri_index(tri_index[1]), .tri_data(tri_data[1]), .flush_we(we[1]),
-                .x(x[1]), .y(y[1]), .rgb_out(rgb[1]), .draw_buffer(draw_buffer[1]), .done(done[1]));
+                .x(x[1]), .y(y[1]), .rgb_out(rgb[1]), .draw_buffer(draw_buffer[1]), .done(done[1]),
+                .tile_done(1'b1), .queue_has_space(1'b1));
   tile_gpu2 g2 (.clk, .rst, .go, .tri_count, .vblank, .tri_index(tri_index[2]), .tri_data(tri_data[2]), .flush_we(we[2]),
-                .x(x[2]), .y(y[2]), .rgb_out(rgb[2]), .draw_buffer(draw_buffer[2]), .done(done[2]));
+                .x(x[2]), .y(y[2]), .rgb_out(rgb[2]), .draw_buffer(draw_buffer[2]), .done(done[2]),
+                .tile_done(1'b1), .queue_has_space(1'b1));
   always #5 clk = ~clk;
 
   logic [167:0] list [65536];

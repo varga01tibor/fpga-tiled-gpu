@@ -1,5 +1,5 @@
-// Writes down the signals of gpu and tile_gpu2 in every clock of one picture. figures.py draws the timing diagrams
-// (Figures 5 and 6) from these recordings. simulate.sh runs it.
+// Writes down the signals of gpu and tile_gpu2 in every clock of one picture. figures.py draws
+// timing-pixels.svg and timing-flush.svg from these recordings. simulate.sh runs it.
 `timescale 1ns / 1ps
 module tb_trace;
   localparam int WIDTH = 320, HEIGHT = 240;
@@ -14,7 +14,8 @@ module tb_trace;
   gpu       g0 (.clk, .rst, .go, .tri_count, .vblank, .tri_index(tri_index[0]), .tri_data(tri_data[0]), .we(we[0]),
                 .x(x[0]), .y(y[0]), .rgb(rgb[0]), .draw_buffer(draw_buffer[0]), .done(done[0]));
   tile_gpu2 g2 (.clk, .rst, .go, .tri_count, .vblank, .tri_index(tri_index[1]), .tri_data(tri_data[1]), .flush_we(we[1]),
-                .x(x[1]), .y(y[1]), .rgb_out(rgb[1]), .draw_buffer(draw_buffer[1]), .done(done[1]));
+                .x(x[1]), .y(y[1]), .rgb_out(rgb[1]), .draw_buffer(draw_buffer[1]), .done(done[1]),
+                .tile_done(1'b1), .queue_has_space(1'b1));
   always #5 clk = ~clk;
   logic [167:0] list [1024];
   always @(posedge clk) for (int g = 0; g < 2; g++) tri_data[g] <= list[tri_index[g][9:0]];

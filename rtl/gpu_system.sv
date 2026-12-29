@@ -34,10 +34,14 @@ module gpu_system #(
         .clk(clk_gpu), .rst(rst_gpu),
         .we(cpu_we), .addr(cpu_addr), .data_in(cpu_data_in), .data_out(cpu_data_out),
         .go(go), .no_waiting(no_waiting), .tri_count(tri_count), .tri_index(tri_index), .tri_data(tri_data),
-        .done(done), .busy(busy), .pictures(pictures)
+        .done(done), .busy(busy), .pictures(pictures),
+        // only for gpu_system_dram
+        .dram_on(), .dram_start(), .tile_done(1'b1), .burst_done(1'b0), .burst_error(2'd0),
+        .reader_busy(1'b0), .reader_late(1'b0)
     );
 
-    // Only one of these three gets built. Their ports are the same, except for two names.
+    // Only one of these three gets built. Their ports are the same, except for two names, and two more inputs that
+    // the tile GPUs have for the DRAM version (see gpu_system_dram.sv).
     if (VERSION == 0) begin : basic
         gpu #(.WIDTH(WIDTH), .HEIGHT(HEIGHT)) gpu (
             .clk(clk_gpu), .rst(rst_gpu), .go(go),
@@ -51,7 +55,8 @@ module gpu_system #(
             .clk(clk_gpu), .rst(rst_gpu), .go(go),
             .tri_count(tri_count), .tri_index(tri_index), .tri_data(tri_data),
             .flush_we(we), .x(x), .y(y), .rgb_out(rgb), .draw_buffer(draw_buffer),
-            .vblank(vblank_gpu[1] || no_waiting), .done(done)
+            .vblank(vblank_gpu[1] || no_waiting), .done(done),
+            .tile_done(1'b1), .queue_has_space(1'b1)     // a block RAM takes every pixel straight away
         );
     end
     else begin : tiles_and_sorting
@@ -59,7 +64,8 @@ module gpu_system #(
             .clk(clk_gpu), .rst(rst_gpu), .go(go),
             .tri_count(tri_count), .tri_index(tri_index), .tri_data(tri_data),
             .flush_we(we), .x(x), .y(y), .rgb_out(rgb), .draw_buffer(draw_buffer),
-            .vblank(vblank_gpu[1] || no_waiting), .done(done)
+            .vblank(vblank_gpu[1] || no_waiting), .done(done),
+            .tile_done(1'b1), .queue_has_space(1'b1)
         );
     end
 

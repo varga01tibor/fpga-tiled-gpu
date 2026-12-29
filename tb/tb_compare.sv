@@ -43,7 +43,8 @@ module tb_compare;
   tile_gpu #(.WIDTH(WIDTH), .HEIGHT(HEIGHT)) tiles (
     .clk, .rst, .go, .tri_count, .vblank,
     .tri_index(tri_index[1]), .tri_data(tri_data[1]), .flush_we(we[1]), .x(x[1]), .y(y[1]),
-    .rgb_out(rgb[1]), .draw_buffer(draw_buffer[1]), .done(done[1])
+    .rgb_out(rgb[1]), .draw_buffer(draw_buffer[1]), .done(done[1]),
+    .tile_done(1'b1), .queue_has_space(1'b1)   // the framebuffers here always have room
   );
 
   // 5. Clock: flips every 5 ns, so one cycle takes 10 ns (100 MHz)

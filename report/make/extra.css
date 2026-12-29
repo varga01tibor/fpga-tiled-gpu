@@ -1,2 +1,3 @@
-#s3 { break-before: page; margin-top: 0; } figure.setup img { width: 71%; } figure.speed img { width: 88%; } figure.photos img { width: 100%; }
 body { font-size: 9.6pt; line-height: 1.4; }
+figure.setup img { width: 71%; } figure.overview-dram img { width: 95%; } figure.states img { width: 91%; } figure.tiles img { width: 84%; }
+figure.speed-dram img { width: 86%; } figure.photos-dram img { width: 88%; }

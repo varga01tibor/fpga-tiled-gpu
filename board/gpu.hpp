@@ -45,7 +45,9 @@ public:
         // it takes the address. All other designs say 0.
         if (uint32_t bytes = read(DRAM)) {
             uint32_t address = get_dram(bytes);
-            dram_port_64_bits();
+            dram_port_64_bits(0xF8008000);             // the first port, where the GPU writes
+            if (read(DRAM_STATUS) & 4)                 // not every design has the second one, for the monitor
+                dram_port_64_bits(0xF8009000);
             std::ofstream(DRAM_IN_USE) << "yes\n";     // for stop_dram
             write(DRAM, address);
         }
@@ -93,7 +95,7 @@ public:
     // Only for designs that use the DRAM, the others say 0
     uint32_t dram_reads() const { return read(DRAM_READS); }        // how often the GPU read for the last picture
     uint32_t dram_waited() const { return read(DRAM_WAITED); }      // how many clocks it waited for all of them
-    uint32_t late_rows() const { return read(DRAM_STATUS) >> 16; }  // rows that came too late for the monitor
+    bool     late_rows() const { return read(DRAM_STATUS) >> 16; }  // a row came too late for the monitor
     bool     dram_failed() const { return read(DRAM_STATUS) & 2; }  // the DRAM has refused something
 
 private:
@@ -119,10 +121,10 @@ private:
         return static_cast<volatile uint32_t*>(memory);
     }
 
-    // The chip's DRAM port can move 32 or 64 bits at a time. Ours moves 64, and the chip starts like
-    // that. But another program may have changed it, so make sure. Bit 0 of these two means 32 bits.
-    static void dram_port_64_bits() {
-        volatile uint32_t* port = map_memory(0xF8008000, 0x1000);
+    // Each of the chip's DRAM ports can move 32 or 64 bits at a time. Ours move 64, and the chip starts
+    // like that. But another program may have changed it, so make sure. Bit 0 of these two means 32 bits.
+    static void dram_port_64_bits(uint32_t settings) {
+        volatile uint32_t* port = map_memory(settings, 0x1000);
         if (port[0x00 / 4] & 1) port[0x00 / 4] = port[0x00 / 4] & ~1u;    // reading
         if (port[0x14 / 4] & 1) port[0x14 / 4] = port[0x14 / 4] & ~1u;    // writing
         munmap(const_cast<uint32_t*>(port), 0x1000);

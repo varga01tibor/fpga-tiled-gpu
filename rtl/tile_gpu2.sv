@@ -18,7 +18,11 @@ module tile_gpu2 #(
   output logic        [11:0] rgb_out,
   output logic               draw_buffer,  // which framebuffer to draw into
   input  logic               vblank,       // high while the monitor is between pictures
-  output logic               done
+  output logic               done,
+
+  // signals for the dram
+  input logic tile_done,                  // everything we flushed has been written to the dram, swap waits for this
+  input logic queue_has_space                // check if flush can still write to the dram, is there room?
 );
     typedef enum {IDLE, SORTING, CLEAR, FETCH, SETUP, TEST, DEPTH, FLUSH, SWAP} my_state;
     my_state current_state, next_state;
@@ -123,12 +127,12 @@ module tile_gpu2 #(
                 if (x == end_x && y == end_y) next_state = FETCH;
                 else next_state = TEST;
             end
-            FLUSH: begin
+            FLUSH: if (queue_has_space) begin
                 if (n == 255 && tile_x == 19 && tile_y == 14) next_state = SWAP;
                 else if (n == 255) next_state = CLEAR;
             end
             SWAP: begin
-                if (vblank) next_state = IDLE;
+                if (vblank && tile_done) next_state = IDLE;
             end
             default:;
         endcase
@@ -176,7 +180,7 @@ module tile_gpu2 #(
             end
             TEST: ;
             DEPTH: ;
-            FLUSH: begin
+            FLUSH: if (queue_has_space) begin
                 flush_we <= (current_state == FLUSH);
                 n <= n + 1;
                 x <= {1'b0, tile_x, n[3:0]};
@@ -190,7 +194,7 @@ module tile_gpu2 #(
                 end
             end
             SWAP: begin
-                if (vblank) begin
+                if (vblank && tile_done) begin
                     draw_buffer <= !draw_buffer;
                     done <= 1;
                 end

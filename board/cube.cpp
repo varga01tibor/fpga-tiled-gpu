@@ -6,6 +6,7 @@
 //   sudo ./cube sphere      a sphere, and a big cube behind it that goes over the edge of the screen
 //   sudo ./cube 10 --fast   ten again, but don't wait for the monitor: how fast can the GPU go?
 //   sudo ./cube 10 --gpu gpu   the same on another GPU: gpu, tile_gpu or tile_gpu2 (that's the normal one).
+//                           With _dram behind the name, like tile_gpu2_dram, the pictures are in the DRAM.
 //   sudo ./cube 1080p       only show the 1080p test picture, to see if the monitor accepts it
 //   ./cube --print 3        only print what the CPU would write for the first 3 pictures
 //
@@ -409,7 +410,7 @@ int main(int count, char** words) try {
     gpu.wait();
     std::cout << "\nStopped. The last picture stays on the monitor." << std::endl;
     if (gpu.dram_failed()) std::cout << "Something is wrong: the DRAM refused a read or a write." << std::endl;
-    if (gpu.late_rows()) std::cout << "Something is wrong: " << gpu.late_rows() << " rows came too late for the monitor." << std::endl;
+    if (gpu.late_rows()) std::cout << "Something is wrong: a row came too late for the monitor." << std::endl;
 } catch (const std::exception& problem) {
     std::cerr << problem.what() << std::endl;
     return 1;

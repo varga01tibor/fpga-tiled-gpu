@@ -7,11 +7,11 @@ Lab report on a personal project · December 2026
 
 I built a small GPU in SystemVerilog that draws spinning 3D cubes on a monitor. It runs on a PYNQ-Z1 FPGA board, with a picture of 320 × 240 pixels and up to 60 frames per second (FPS). The board's Arm processor works out where every triangle lands on the screen. The GPU fills in the pixels and decides which surface is in front.
 
-I made three versions of it. The **basic** version draws every triangle straight into the picture. The second one works in **tiles** of 16 × 16 pixels. The third one also has a **sorter**, which finds out first which triangles each tile needs, and leaves out those that face away from the viewer. Phone GPUs work in a similar way.
+I made three versions of it, and all of them draw exactly the same pictures. The **basic** version draws every triangle straight into the picture. The second one works in **tiles** of 16 × 16 pixels. The third one also has a **sorter**, which finds out first which triangles each tile needs, and leaves out those that face away from the viewer. Phone GPUs work in a similar way.
 
-**The main result: almost five times fewer memory trips.** For one picture with 70 big cubes (840 triangles), the basic version reads or writes its big memories about 437,000 times. With tiles and the sorter, it's only about 90,000 times, and 0.24 MB instead of 0.82 MB. The simulation counted every trip. In a real GPU, these trips go to DRAM, which is slow and costs a lot of energy.
+**The main result: the basic version only looks fast.** At first, everything was in block RAM, the fast memory inside the FPGA, which answers in one clock. There, the basic version was the fastest in 6 of 9 scenes. Then the pictures and its depth buffer moved into the board's DRAM, like in a real GPU without tiles, and now it's the fastest in only 1 of the 9. With 70 big cubes (840 triangles), it went from 21.2 ms for a picture to 66.3 ms. The version with tiles and the sorter still takes about 14.5 ms, so it's more than 4.5 times as fast.
 
-On my board, everything is still in block RAM, the fast memory inside the FPGA. So fewer trips don't save time yet, and tiles cost extra clocks: 21.2 ms for a picture with the basic version, 33.2 ms with tiles. With the sorter it's 14.5 ms, but only because it leaves out triangles that face away. All three draw exactly the same pictures.
+**The reason is the trips to memory.** For that picture, the basic version reads or writes its big memories about 437,000 times. With tiles and the sorter, it's only about 90,000 times. The simulation counted every trip. In block RAM, these trips cost almost nothing. In DRAM, the basic version waits about 15 clocks for every stored depth that it needs. Tiles keep their depths on the chip. That alone turns the result around, even without the sorter: with the 70 big cubes, the tiles took 1.6 times as long as the basic version with block RAM, and with DRAM they are twice as fast.
 
 ![Left: the board in front of the monitor, which shows a sphere and a part of a cube. Right: the board from above](images/setup.jpg)
 
@@ -19,9 +19,9 @@ On my board, everything is still in block RAM, the fast memory inside the FPGA. 
 
 ## 1. The system
 
-![The Arm sends a triangle list to the FPGA, the GPU draws into one of two pictures, and the HDMI part shows the other one](images/overview.svg)
+![The Arm sends a triangle list to the FPGA, the GPU draws it, the DRAM writer sends the pixels to one of two pictures in the DRAM, and the other one goes to the monitor](images/overview-dram.svg)
 
-*Figure 2. How a picture gets from the Arm to the monitor.*
+*Figure 2. How a picture gets from the Arm to the monitor. At first, the two pictures were in block RAM instead.*
 
 A cube is made of 12 triangles. For every picture, the Arm turns the cubes, works out where their corners are on the screen, and writes a list of up to 1,024 triangles into the FPGA. The GPU draws them into one picture while the monitor shows the other one. The two swap in the short break before the monitor starts again at the top, so a half-finished picture is never shown.
 
@@ -30,7 +30,6 @@ A cube is made of 12 triangles. For every picture, the Arm turns the cubes, work
 | Board | PYNQ-Z1 with a Xilinx (AMD) Zynq-7020, XC7Z020-1CLG400C: an FPGA and two Arm Cortex-A9 cores |
 | Languages | SystemVerilog for the hardware, C++ for the Arm, Python for checking the pictures |
 | Tools | Vivado 2025.2, Verilator 5.054, Icarus Verilog 13, VaporView for looking at waveforms |
-| Clocks | 52.5 MHz for the GPU, 25.2 MHz for the pixels that go to the monitor |
 | Picture | 320 × 240 pixels, 12-bit colour, 16-bit depth, shown as 640 × 480 at 60 Hz |
 
 ## 2. The three versions
@@ -49,88 +48,96 @@ A cube is made of 12 triangles. For every picture, the Arm turns the cubes, work
 
 *Figure 4. 10 cubes cut into tiles, and how many triangles the sorter puts into each tile's list. On average it's 1.8. Without the sorter, every tile would go through all 120.*
 
-## 3. Timing
+## 3. The pictures in DRAM
 
-Block RAM is the fast memory inside the FPGA. It answers one clock after it is asked, and that shaped both parts of the GPU below. The signals are from the simulation.
+The board has 512 MB of DRAM. Its port speaks AXI, Arm's bus protocol. So I put a *DRAM writer* in front of it.
 
-![Timing diagram of eight clocks of drawing](images/timing-pixels.svg)
+**Words and bursts.** The port takes 64 bits at a time. A pixel needs 16 bits, so 4 pixels make one *word*. After one address, several words can follow (a *burst*). One row of a tile has 16 pixels, so it's exactly one address and 4 words.
 
-*Figure 5. Drawing pixels. A pixel outside the triangle takes one clock. A pixel inside takes two: TEST asks for the stored depth, and DEPTH compares it with the new one. The write signal `we` is only 1 if the new depth is smaller, which means nearer.*
+**Two queues.** The writer collects the pixels that come out of FLUSH. Every 4 of them go into one queue as a word, and the address of every row goes into a second queue. The DRAM takes them out when it's ready. Something only leaves a queue in a clock in which both sides are ready (a *handshake*).
 
-![Timing diagram of the start of FLUSH](images/timing-flush.svg)
+**Drawing goes on while the DRAM writes.** A counter knows how many rows are on their way. It goes up when FLUSH starts a row, and down when one has arrived in the DRAM. In the meantime, the GPU already draws the next tile. It only waits in two cases. FLUSH stops while 15 rows are on their way, because a queue with 16 places looks empty again when all of them are full. And SWAP waits for the last row, so the monitor never shows an unfinished picture. With a DRAM as fast as mine, FLUSH never had to wait in the simulation. On the board, a picture only takes about 13 clocks more than with block RAM.
 
-*Figure 6. Sending a finished tile. `n` asks for a pixel, and its colour comes out one clock later. So the write signal and the position are one clock late as well.*
+**Two pictures, two clocks.** The Arm sends the address where the first picture starts, and the second one starts 153,600 bytes later. The GPU and the writer run at 52.5 MHz, but the part that reads the other picture for the monitor runs at 25.2 MHz. So every single-bit signal between them first goes through two flip-flops.
+
+**The basic version** writes through the same kind of queues. But its depth buffer is in the DRAM too, and for every pixel inside a triangle it has to read the stored depth and wait for it, before it can go on.
+
+![18 clocks of the basic version: with block RAM it draws 9 pixels, with DRAM only one](images/timing-dram.svg)
+
+*Figure 5. Drawing pixels with the basic version, from the simulation. With block RAM, a pixel inside the triangle takes 2 clocks: TEST asks for the stored depth, and DEPTH compares it with the new one. The tile versions always work like this, because their depths are on the chip. With DRAM, the answer takes 15 clocks, about as long as on my board. So one pixel takes as long as nine did before.*
 
 ## 4. Testing
 
 | Test | Result |
 |---|---|
 | Difficult pictures (7, 8 and 10 for the three versions). In them, triangles cut through each other, hang over the edge of the screen or have no area. For the sorter also 600 small triangles, and a tile with more triangles than its list can hold | Every pixel is the same as in a separate Python version, in two simulators |
-| 360 pictures of two spinning cubes, one full turn | Every pixel is the same as in Python, for all three versions |
-| 600 pictures from 25 scenes with 1 to 85 cubes, on all three versions at once | All three draw exactly the same pictures |
-| The whole system, from the processor's writes to the HDMI signal, with a simulated monitor | The simulated monitor gets the right pictures, pixel for pixel |
-| The real board: the scenes of section 5 on all three versions | The measured times match the simulation to about 0.1 ms |
+| 360 pictures of two spinning cubes, one full turn | Every pixel is the same as in Python |
+| 600 pictures from 25 scenes with 1 to 85 cubes | The same on all three versions |
+| 288 pictures with a simulated DRAM | The same ones as with block RAM |
+| The whole system, from the processor's writes to the HDMI signal, with a simulated monitor and DRAM | The simulated monitor gets the right pictures, pixel for pixel |
+| The real board: the scenes of section 5 on all three versions | The times match the simulation to about 0.1 ms (the basic version with DRAM to 7%) |
 
 One bug only showed up with huge triangles that reach far over the edge of the screen. Their edge values need 21 bits, and I had given them 20. So the values overflowed, and pixels were missing. Now they have 21 bits, and the tests of all three versions draw such a triangle.
 
 ## 5. Results
 
-**Memory trips: the sorter version needs almost five times fewer.** In a real GPU, the picture, the depth buffer and the triangle list are in DRAM, so every read or write costs time and energy. The simulation counted all of these trips. The numbers are averages of 12 pictures, with the FPS text:
+**Memory trips: the sorter version needs almost five times fewer.** In a real GPU without tiles, the pictures, the depth buffer and the triangle list are in DRAM, so every read or write costs time and energy. The simulation counted one trip for every colour, depth, triangle and list entry. The numbers are averages of 12 pictures, with the FPS text:
 
 | One picture with 70 big cubes | Basic | Tiles | Tiles + sorter |
 |---|---|---|---|
 | Colours written to the picture | 140,286 | 76,800 | 76,800 |
-| Depths written and read | 295,656 | 0 | 0 |
+| Depths written | 140,286 | 0 | 0 |
+| Depths read | 155,370 | 0 | 0 |
 | Triangles read from the list | 925 | 277,500 | 5,017 |
 | Entries of the tiles' own lists, written and read | 0 | 0 | 7,583 |
 | **All memory trips** | **436,867** | **354,300** | **89,400** |
-| Data moved | 0.82 MB | 5.9 MB | 0.24 MB |
+| Data moved, with 12 bits for a colour | 0.82 MB | 5.9 MB | 0.24 MB |
 
-With tiles, the depth buffer of the whole screen is gone, and every pixel goes to the picture only once, when its tile is finished. But every tile reads the whole triangle list again, and a triangle has 168 bits, so tiles alone move the most data. With the sorter, a tile only reads the triangles it needs. That is why phone GPUs use tiles and a sorter. Real GPUs also have a cache for the stored depths, so their gap is smaller. The check for triangles that face away isn't the reason here: with it, the basic version would need exactly as many trips.
+With tiles, the depth buffer of the whole screen is gone, and every pixel goes to the picture only once, when its tile is finished. But every tile reads the whole triangle list again, and a triangle has 168 bits, so tiles alone move the most data. With the sorter, a tile only reads the triangles it needs. That is why phone GPUs use tiles and a sorter. The check for triangles that face away isn't the reason here: with it, the basic version would need exactly as many trips.
 
-**Time: tiles cost extra clocks.** On my board, all of this is still in block RAM, which answers in one clock, so fewer trips don't save time yet. How much they save with DRAM is still open, because I'm building that version now.
+**With block RAM, the basic version looks fast.** Its trips cost almost nothing there, but tiles need extra clocks. Clearing them and sending them to the picture always takes 2.9 ms. The basic version only has to clear the screen, which takes 1.5 ms. Without the sorter, going through the whole list 300 times takes another 10.6 ms with 70 big cubes. The sorter version only wins with many big cubes, because it leaves out the triangles that face away. With the same check, the basic version would need 12.9 ms for the 70 big cubes (simulated), so less than the sorter version.
 
-![Milliseconds per picture over the number of cubes, for big and for small cubes](images/speed.svg)
+**With DRAM, it falls far behind.** For the 70 big cubes, it reads 155,000 stored depths and waits about 15 clocks for each, which makes 44 of the 66 ms. (That comes from the measured time and the simulation.) The tile versions never read from the DRAM. They only send finished rows and don't wait for them, so they are as fast as before. And this time it's really the tiles. The version without the sorter leaves out no triangles, but now it's twice as fast as the basic version. With the sorter's check, the basic version would still need 57.8 ms (simulated), because it makes just as many trips.
 
-*Figure 7. Time for one picture. Lines: simulation. Dots: measured on the board. All times include the FPS text at the top of the screen, which is made of about 80 more triangles.*
+![Milliseconds per picture over the number of big cubes, with block RAM and with DRAM](images/speed-dram.svg)
 
-**Many big cubes: the sorter version is the fastest.** With 70 of them, it is 1.5 times as fast as the basic version. The reason is one check: the sorter leaves out triangles that face away from the viewer, and the basic version spends 8.4 ms on going through their pixels. With the same check, it would need 12.9 ms (both simulated), and that is less than the sorter version. So as long as everything is in fast block RAM, the tiles themselves don't save time.
+*Figure 6. Time for one picture. Lines: simulation, with a DRAM that needs 15 clocks for an answer. Dots: measured on the board. All times include the FPS text at the top of the screen, which is made of about 80 more triangles.*
 
-**Tiles alone are the slowest.** In the simulation of 70 big cubes, going through the whole list 300 times takes 10.6 ms. The sorting only takes 0.1 ms.
+**Where the basic version still wins.** With 70 small cubes, it's the fastest even with DRAM. They cover few pixels, so it only has to read about 5,600 depths. With 40 and 70 small cubes, it also still beats the tiles without the sorter.
 
-**Few or small cubes: the basic version is the fastest.** Clearing the tiles and sending them to the picture always takes 2.9 ms. The basic version only has to clear the screen, which takes 1.5 ms. The sorter version makes up for that from 13 big cubes on.
+**What the monitor shows.** A new picture can only appear every 16.7 ms, when the monitor starts again at the top. A picture that takes longer has to wait for the next time, so the FPS drop in steps, from 60 to 30 to 20. The Arm also needs about 2 ms to send 70 cubes, so 70 big ones don't reach 60 FPS with the sorter. Measuring costs up to 2 FPS.
 
-| Measured on the board | Triangles | Basic | Tiles | Tiles + sorter |
-|---|---|---|---|---|
-| 2 very big cubes | 24 | 60 FPS, 4.2 ms | 60 FPS, 6.9 ms | 60 FPS, 4.7 ms |
-| 10 cubes | 120 | 60 FPS, 4.6 ms | 59 FPS, 8.3 ms | 60 FPS, 4.8 ms |
-| 40 small cubes | 480 | 60 FPS, 2.4 ms | 59 FPS, 10.3 ms | 60 FPS, 3.5 ms |
-| 70 small cubes | 840 | 60 FPS, 2.1 ms | 58 FPS, 14.1 ms | 60 FPS, 3.4 ms |
-| 20 big cubes | 240 | 60 FPS, 7.1 ms | 59 FPS, 12.2 ms | 60 FPS, 6.3 ms |
-| 40 big cubes | 480 | 59 FPS, 12.8 ms | 30 FPS, 20.7 ms | 59 FPS, 9.7 ms |
-| 70 big cubes | 840 | 30 FPS, 21.2 ms | 19 FPS, 33.2 ms | 48 FPS, 14.5 ms |
-| Sphere with a big cube | 92 | 60 FPS, 4.5 ms | 60 FPS, 8.0 ms | 60 FPS, 4.6 ms |
+**You can watch it happen.** I noticed this on the monitor: in the sphere scene, a big cube flies past behind the sphere, and whenever it comes into the middle, the basic version with DRAM drops from 60 to 30 FPS. The cube covers so many pixels there that the GPU has to read three times as many depths, and a picture takes up to 18.8 ms instead of 6.6 ms. With tiles, it's only 9.5 ms instead of 6.4 ms, and with the sorter 5.9 ms instead of 3.9 ms. So both stay at about 60 FPS. (The table's times for this scene are from only 6 seconds, so they depend on where the cube was.)
 
-**What the monitor shows.** A new picture can only appear when the monitor starts a new refresh, every 16.7 ms. A picture that takes 21 ms misses the next refresh and has to wait for the one after it. So the FPS drop in steps, from 60 to 30 to 20. The Arm also needs time to send the list, about 2 ms with 70 cubes. That is why 70 big cubes only reach 48 FPS with the sorter (some pictures are just too late), and about 20 with tiles alone. The measuring costs up to 2 more FPS: once a second, the program draws an extra picture for it.
+**Size.** With DRAM, the whole design only needs 7.5 (basic), 8.5 (tiles) and 28.5 (tiles and sorter) of the 140 block RAMs. Before, it was 126.5, 79.5 and 99.5. All six designs need at most 2,000 of the 53,200 LUTs.
 
-**Size.** The whole design, with HDMI and the connection to the Arm, needs 126.5 (basic), 79.5 (tiles) and 99.5 (tiles and sorter) of the 140 block RAMs, and 1,466, 1,424 and 1,845 of the 53,200 LUTs.
+| Measured ms (FPS), bold: fastest | Block RAM: basic | Block RAM: tiles | Block RAM: sorter | DRAM: basic | DRAM: tiles | DRAM: sorter |
+|---|---|---|---|---|---|---|
+| 2 very big cubes | **4.2 (60)** | 6.9 (60) | 4.7 (60) | 11.0 (59) | 6.9 (60) | **4.7 (60)** |
+| 10 cubes | **4.6 (60)** | 8.3 (59) | 4.8 (60) | 12.1 (59) | 8.3 (59) | **4.8 (60)** |
+| 40 small cubes | **2.4 (60)** | 10.3 (59) | 3.5 (60) | 4.1 (60) | 10.3 (59) | **3.5 (60)** |
+| 70 small cubes | **2.1 (60)** | 14.1 (58) | 3.4 (60) | **3.1 (60)** | 14.0 (58) | 3.4 (60) |
+| 10 big cubes | **4.4 (60)** | 8.1 (59) | 4.6 (60) | 11.1 (59) | 8.1 (59) | **4.6 (60)** |
+| 20 big cubes | 7.1 (60) | 12.2 (59) | **6.3 (60)** | 20.7 (30) | 12.2 (59) | **6.3 (60)** |
+| 40 big cubes | 12.8 (59) | 20.7 (30) | **9.7 (59)** | 38.8 (19) | 20.7 (30) | **9.7 (59)** |
+| 70 big cubes | 21.2 (30) | 33.2 (19) | **14.5 (48)** | 66.3 (11) | 33.2 (19) | **14.6 (45)** |
+| Sphere and big cube | **4.5 (60)** | 8.0 (60) | 4.6 (60) | 14.8 (45) | 8.0 (60) | **4.6 (60)** |
 
-![Six photos of the monitor: 70 small cubes and 70 big cubes, on each of the three versions](images/photos.jpg)
+![Six photos of the monitor: 70 big cubes on each of the three versions, with block RAM and with DRAM](images/photos-dram.jpg)
 
-*Figure 8. Photos of the monitor. Top: 70 small cubes. Bottom: 70 big cubes. The cubes stood still for the photos, so the numbers are from the last second before that and can differ a little from the table. The fine stripes come from the camera.*
+*Figure 7. Photos of the monitor with 70 big cubes. The cubes stood still for the photos, so the numbers are from the last second before that and can differ a little from the table. The fine stripes come from the camera.*
 
 ## 6. Limitations
 
-- **Small picture.** The basic version needs two pictures and a depth buffer in 0.6 MB of block RAM, so 320 × 240 is about its limit. The tile versions have a bit more room, but not enough for 640 × 480.
-- **No 1080p over HDMI.** At 60 Hz, 1080p needs 1,485 Mbit/s on each pair of wires, and this chip is made for up to 950. At 30 Hz the chip could do it, but my monitor doesn't show it. 720p at 60 Hz works on both. I tried it with a test picture.
-- **Limited lists.** 1,024 triangles for a picture and 128 for a tile. If a tile gets more, the extra ones are not drawn.
-- **One pixel at a time**, which takes one or two clocks.
-- **Plain colours only.** There are no textures, and nothing is transparent.
+- **The triangle lists are still in block RAM.** In a real GPU they are in DRAM as well. That would slow down the tiles without the sorter, because they read 277,500 triangles for one picture. The sorter version only reads about 5,000. The lists are also short, with 1,024 triangles for a picture and 128 for a tile. More are not drawn.
+- **The basic version reads one depth at a time and waits for it.** Real GPUs have a cache for the depths and read many of them at once, so their gap is smaller.
+- **No 1080p over HDMI.** At 60 Hz, 1080p needs 1,485 Mbit/s on each pair of wires, and this chip is made for up to 950. At 30 Hz my monitor doesn't show it. 720p at 60 Hz works, I tried it with a test picture.
+- **One pixel at a time, and plain colours only.** There are no textures, and nothing is transparent.
 
 ## 7. Next steps
 
-1. **The pictures in DRAM.** I'm building this now, first at 320 × 240. Then the memory trips cost real time, and I can measure what the sorter saves. After that comes 720p: such a picture has 12 times as many pixels, and a single one needs twice the block RAM of the whole chip. The board also has 512 MB of DRAM.
+1. **720p.** Now that the pictures are in DRAM, there is room for them. But there are 12 times as many pixels and tiles, so the GPU has to get faster, and the tiles' lists shorter, or they don't fit into block RAM.
 2. **Several pixels at once.** At 720p, I expect the sorter version to need about 52 ms for 10 cubes. If it draws, clears and sends four pixels at once, it should be about 14 ms, which is enough for 60 FPS.
 3. **Several GPUs side by side.** No tile needs anything from another tile, so several copies of the tile GPU can work on different tiles at the same time.
 
-**Who wrote what.** I wrote the three GPU versions and the sorter; the parts around them (the connection to the Arm, HDMI, the C++ program and the tests) were written with the help of an AI assistant, which also reviewed my code.
+**Who wrote what.** I wrote the three GPU versions, the sorter, the queue and the DRAM writer, and connected both tile versions to it; the parts around them (the connection to the Arm, HDMI with its DRAM reader, the C++ program and the tests) were written with the help of an AI assistant, which also wrote the DRAM version of my basic GPU for the comparison and reviewed my code.

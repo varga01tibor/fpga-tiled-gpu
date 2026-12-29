@@ -106,12 +106,12 @@ class Waves:
             if v: self.b += rect(self.x(i), self.y + 1, self.cw, h - 2, colour, opacity=0.15)
         self.b += f'<polyline points="{" ".join(f"{a:g},{c:g}" for a, c in p)}" fill="none" stroke="{colour}" stroke-width="2"/>'
         self.y += h + gap
-    def bus(self, name, cells, h=24, gap=10):
+    def bus(self, name, cells, h=24, gap=10, size=14):
         """cells: (first, last, label, fill, text colour)"""
         self.label(name, h)
         for a, z, lab, fill, tc in cells:
             x1, x2 = self.x(a) + 1.5, self.x(z + 1) - 1.5
-            self.b += rect(x1, self.y, x2 - x1, h, fill, INK if tc != SOFT else GRID, 3, 1.3) + text((x1 + x2)/2, self.y + h/2 + 5, lab, 14, fill=tc, mono=True)
+            self.b += rect(x1, self.y, x2 - x1, h, fill, INK if tc != SOFT else GRID, 3, 1.3) + text((x1 + x2)/2, self.y + h/2 + 5, lab, size, fill=tc, mono=True)
         self.y += h + gap
 
 def load(name):
@@ -168,9 +168,9 @@ def flush_waves():
     save("timing-flush.svg", w.x(8) + 14, w.y + 4, w.b, "The start of FLUSH in the simulation. n asks for a pixel, and its colour comes out of the tile memory one clock later. So flush_we and the position are one clock late as well.", OUT)
 
 # ---------------------------------------------------------------- 4. how long a picture takes
-def results():
+def results(name="results.txt"):
     s = collections.defaultdict(list)
-    for l in open(R / "results.txt"):
+    for l in open(R / name):
         p = l.split(); s[(p[1], int(p[4]))].append(int(p[5]))
     return {k: sum(v) / len(v) / 52500 for k, v in s.items()}
 
@@ -200,8 +200,75 @@ def chart(board=None):
     b += text(18, (top + bottom)/2, "milliseconds per picture", 14, fill=SOFT, rotate=-90)
     save("speed.svg", W, H, b, "Time per picture over the number of cubes, for the three versions. With big cubes, the version with the sorter is fastest from 13 cubes on. With small cubes, the basic version is fastest.", OUT)
 
+# ---------------------------------------------------------------- 5. the same with the pictures in DRAM
+def overview_dram():
+    b = rect(8, 8, 884, 246, PANEL, GRID, 12) + text(22, 31, "PYNQ-Z1 board", 15, "start", SOFT)
+    b += rect(20, 42, 150, 126, "#ffffff", GRID, 10, 1.5, "5 4") + rect(206, 42, 674, 126, "#ffffff", GRID, 10, 1.5, "5 4")
+    b += text(32, 62, "processor", 14.5, "start", SOFT) + text(218, 62, "FPGA", 14.5, "start", SOFT)
+    def box(x, w, title, lines, colour=INK):
+        s = rect(x, 72, w, 84, "#ffffff", colour, 8, 2) + text(x + w/2, 96, title, 17, weight=700, fill=colour)
+        for i, l in enumerate(lines): s += text(x + w/2, 119 + 20*i, l, 14.5, fill=INK)
+        return s
+    b += box(30, 130, "Arm", ["C++: turns cubes,", "finds the corners"])
+    b += box(218, 112, "Triangle list", ["up to 1,024", "triangles"])
+    b += box(356, 104, "GPU", ["3 versions", "52.5 MHz"], BASIC)
+    b += box(482, 122, "DRAM writer", ["two queues,", "52.5 MHz"], BASIC)
+    b += box(626, 122, "DRAM reader", ["one row ahead,", "25.2 MHz"])
+    b += box(772, 98, "HDMI", ["640 x 480,", "60 Hz"])
+    b += rect(482, 194, 266, 50, "#ffffff", INK, 8, 2) + text(615, 215, "DRAM, 512 MB", 17, weight=700) + text(615, 235, "two pictures, 320 x 240 pixels", 14.5)
+    b += rect(912, 72, 80, 84, "#ffffff", INK, 6, 2) + text(952, 120, "Monitor", 17, weight=700)
+    for x1, x2 in ((160, 218), (330, 356), (460, 482), (748, 772), (870, 912)): b += path([(x1, 114), (x2, 114)])
+    b += path([(543, 156), (543, 194)]) + path([(687, 194), (687, 156)])
+    b += text(189, 104, "AXI bus", 13, fill=SOFT)
+    b += path([(482, 219), (408, 219), (408, 156)], SOFT, 1.6, dash="5 4", round_=10)
+    b += text(396, 209, "stored depths, only", 14, "end", SOFT) + text(396, 227, "for the basic version", 14, "end", SOFT)
+    save("overview-dram.svg", 1000, 262, b, "The Arm processor sends a list of triangles to the FPGA. The GPU draws them, and the DRAM writer sends the pixels to one of two pictures in the DRAM. The DRAM reader gets the other one back for the monitor.", OUT)
+
+def waiting():
+    rows = collections.defaultdict(list)                       # what the basic version does in every clock, from tb_dram.sv
+    for l in open(WAVES / "depths.txt"):
+        p = l.split(); rows[p[0]].append((p[2], p[3] + " " + p[4], p[5] == "we=1"))
+    n = next(i for i in range(len(rows["B"])) if all(rows["B"][i + k][0] == ("DEPTH" if k % 2 else "TEST") and rows["B"][i + k][2] == bool(k % 2) for k in range(18)))
+    block = rows["B"][n:n+18]; first = [pixel for _, pixel, _ in rows["D"]].index(block[0][1]); dram = rows["D"][first:first+18]
+    assert [s for s, _, _ in dram] == ["TEST"] + ["WAIT"] * 15 + ["DEPTH", "COLOUR"] and len({p for _, p, _ in dram}) == 1 and len({p for _, p, _ in block}) == 9
+    w = Waves(18, 49, 104, 30); w.numbers()
+    tint = {"TEST": "#eaf2fc", "DEPTH": "#c8def8", "COLOUR": "#c8def8"}
+    def pixels(marks):
+        for a, z, s in marks: w.b += line(w.x(a) + 4, w.y - 3, w.x(z + 1) - 4, w.y - 3, SOFT, 1.5) + text((w.x(a) + w.x(z + 1))/2, w.y + 14, s, 14)
+        w.y += 32
+    w.b += text(92, w.y + 17, "block RAM", 15, "end", weight=700)
+    w.bus("", [(i, i, s, tint[s], INK) for i, (s, _, _) in enumerate(block)], size=12); pixels([(2*k, 2*k + 1, f"pixel {k + 1}") for k in range(9)])
+    w.b += text(92, w.y + 17, "DRAM", 15, "end", weight=700)
+    w.bus("", [(0, 0, "TEST", tint["TEST"], INK), (1, 15, "WAIT: 15 clocks until the stored depth arrives", PANEL, INK), (16, 16, "DEPTH", tint["DEPTH"], INK), (17, 17, "COLOUR", tint["COLOUR"], INK)], size=12)
+    pixels([(0, 17, "pixel 1")])
+    save("timing-dram.svg", w.x(18) + 8, w.y - 8, w.b, "18 clocks of the basic version from the simulation. With the depth buffer in block RAM, it draws 9 pixels. With the depth buffer in DRAM, it draws one, because it waits 15 clocks for the stored depth.", OUT)
+
+def chart_dram(block, dram):
+    """block RAM on the left and DRAM on the right, with the same scale"""
+    W, H, top, bottom = 1000, 352, 56, 296
+    y = lambda v: bottom - (bottom - top) * v / 70
+    b = ""
+    for left, ms, board, title, sub in ((62, results(), block, "Pictures in block RAM", "every answer comes after one clock"),
+                                        (548, results("results_dram.txt"), dram, "Pictures in DRAM", "the basic version waits 15 clocks for every depth")):
+        x = lambda n: left + n * 3.5
+        b += text(left, 20, title, 17, "start", weight=700) + text(left, 40, sub, 14, "start", SOFT)
+        b += line(left, y(0), x(72), y(0), SOFT, 1) + line(left, y(0), left, y(70), GRID, 1)
+        for v in (0, 20, 40, 60): b += line(left - 5, y(v), left, y(v), SOFT, 1) + text(left - 9, y(v) + 5, v, 13, "end", SOFT)
+        for v, s in ((16.67, "60 FPS"), (33.33, "30 FPS")): b += line(left, y(v), x(72), y(v), SOFT, 1.2, "5 4") + text(left + 5, y(v) - 5, s, 13, "start", SOFT)
+        for n in (0, 10, 20, 30, 40, 50, 60, 70): b += text(x(n), bottom + 18, n, 13, fill=SOFT)
+        b += text((left + x(72))/2, bottom + 39, "number of big cubes", 14, fill=SOFT)
+        for g, colour, name in ((0, BASIC, "Basic"), (1, TILES, "Tiles"), (2, SORTER, "Tiles + sorter")):
+            pts = [(x(n), y(ms[(f"big_{n}_text", g)])) for n in (1, 5, 10, 20, 30, 40, 50, 60, 70)]
+            b += f'<polyline points="{" ".join(f"{a:.1f},{c:.1f}" for a, c in pts)}" fill="none" stroke="{colour}" stroke-width="2.4" stroke-linejoin="round"/>'
+            for n, v in board[("big", g)]: b += f'<circle cx="{x(n):.1f}" cy="{y(v):.1f}" r="5.5" fill="{colour}" stroke="#ffffff" stroke-width="2"/>'
+            ey = pts[-1][1]; last = dict(board[("big", g)])[70]
+            b += rect(x(72) + 8, ey - 2, 14, 4, colour) + text(x(72) + 28, ey + 5, f'<tspan font-weight="700">{name}</tspan> {last:.1f} ms', 14.5, "start")
+    b += text(18, (top + bottom)/2, "milliseconds per picture", 14, fill=SOFT, rotate=-90)
+    save("speed-dram.svg", W, H, b, "Time per picture over the number of big cubes, on the left with block RAM and on the right with DRAM. The version with tiles and the version with tiles and the sorter are the same in both. The basic version is three times slower with DRAM.", OUT)
+
 if __name__ == "__main__":
     from measured import read, dots
-    table = R / "measured.txt"
-    if WAVES.exists(): pixel_waves(); flush_waves()     # the recordings are too big to keep, so simulate.sh makes them again
-    overview(); states(); chart(dots(read(table)) if table.exists() else None)
+    block, dram = (dots(read(R / name)) for name in ("measured.txt", "measured_dram.txt"))
+    if WAVES.exists(): pixel_waves(); flush_waves(); waiting()     # the recordings are too big to keep, so simulate.sh makes them again
+    overview(); states(); chart(block)
+    overview_dram(); chart_dram(block, dram)
